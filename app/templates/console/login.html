@@ -1,0 +1,14 @@
+{% extends "console/_auth.html" %}
+{% block title %}Entrar — speakervps{% endblock %}
+{% block headline %}Console de chaves.{% endblock %}
+{% block panel %}
+<p class="sub">Entrar</p>
+<p class="muted">Acesso restrito ao administrador.</p>
+<form method="post" action="/console/login" autocomplete="on">
+  <label class="field"><span class="label">Usuário</span>
+    <input class="input" name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64"></label>
+  <label class="field"><span class="label">Senha</span>
+    <input class="input" type="password" name="password" autocomplete="current-password" required maxlength="256"></label>
+  <button class="btn btn-light btn-block" type="submit">Continuar</button>
+</form>
+{% endblock %}

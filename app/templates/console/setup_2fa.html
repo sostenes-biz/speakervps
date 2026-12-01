@@ -1,0 +1,20 @@
+{% extends "console/_auth.html" %}
+{% block title %}Ativar 2FA — speakervps{% endblock %}
+{% block counter %}Primeiro acesso · 2 de 2{% endblock %}
+{% block headline %}Ative o segundo fator.{% endblock %}
+{% block panel %}
+<p class="sub">Autenticador</p>
+<p class="muted">Escaneie o QR code com Google Authenticator, 1Password, Authy ou outro app compatível com TOTP. O 2FA é obrigatório.</p>
+<img class="qr" src="{{ qr }}" alt="QR code para configurar o autenticador" width="196" height="196">
+<details>
+  <summary class="label muted">Não consegue escanear? Digite a chave</summary>
+  <p class="secret" id="totp-secret">{{ secret }}</p>
+</details>
+<hr class="rule spaced">
+<form method="post" action="/console/setup/2fa">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label class="field"><span class="label">Código gerado pelo app</span>
+    <input class="input code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" data-otp required autofocus></label>
+  <button class="btn btn-light btn-block" type="submit">Confirmar e ativar</button>
+</form>
+{% endblock %}

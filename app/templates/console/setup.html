@@ -1,0 +1,22 @@
+{% extends "console/_auth.html" %}
+{% block title %}Primeiro acesso — speakervps{% endblock %}
+{% block counter %}Primeiro acesso · 1 de 2{% endblock %}
+{% block headline %}Defina suas credenciais.{% endblock %}
+{% block panel %}
+<p class="sub">Nova senha</p>
+<p class="muted">A senha inicial só serve para este passo. Escolha a sua e, se quiser, troque o nome de usuário.</p>
+<form method="post" action="/console/setup">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label class="field"><span class="label">Senha atual (inicial)</span>
+    <input class="input" type="password" name="current_password" autocomplete="current-password" required maxlength="256"></label>
+  <label class="field"><span class="label">Nome de usuário</span>
+    <input class="input" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9._\-]{3,32}" maxlength="32">
+    <p class="hint">3 a 32 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.</p></label>
+  <label class="field"><span class="label">Nova senha</span>
+    <input class="input" type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="128">
+    <p class="hint">Mínimo de 12 caracteres. Uma frase longa funciona melhor que símbolos.</p></label>
+  <label class="field"><span class="label">Confirme a nova senha</span>
+    <input class="input" type="password" name="password_confirm" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+  <button class="btn btn-light btn-block" type="submit">Salvar e continuar</button>
+</form>
+{% endblock %}

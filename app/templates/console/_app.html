@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import brand, alerts %}
+{% block body_class %}light{% endblock %}
+{% block body %}
+<header class="console-bar dark">
+  <div class="wrap">
+    <nav class="nav" aria-label="Console">
+      {{ brand("/console") }}
+      <ul class="nav-links">
+        <li><a class="nav-link {% if section == 'keys' %}active{% endif %}" href="/console">Chaves e consumo</a></li>
+        <li><a class="nav-link {% if section == 'account' %}active{% endif %}" href="/console/account">Conta</a></li>
+        <li>
+          <form method="post" action="/console/logout">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            <button class="nav-link pill" type="submit">Sair · {{ session.username }}</button>
+          </form>
+        </li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main class="console-main">
+  <div class="wrap">
+    {{ alerts(error, notice) }}
+    {% block content %}{% endblock %}
+  </div>
+</main>
+{% endblock %}

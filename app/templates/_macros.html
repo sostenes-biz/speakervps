@@ -1,0 +1,12 @@
+{% macro arrow() -%}
+<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.4"/></svg>
+{%- endmacro %}
+
+{% macro brand(href="/") -%}
+<a class="brand" href="{{ href }}"><span class="brand-dot" aria-hidden="true"></span>speakervps</a>
+{%- endmacro %}
+
+{% macro alerts(error=None, notice=None) -%}
+{% if error %}<div class="alert" role="alert"><span class="label">Erro</span><span>{{ error }}</span></div>{% endif %}
+{% if notice %}<div class="alert alert-ok" role="status"><span class="label">Ok</span><span>{{ notice }}</span></div>{% endif %}
+{%- endmacro %}

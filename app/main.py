@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import mimetypes
 import os
 import time
 from collections import defaultdict
@@ -12,11 +13,15 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.audio import AudioRejected, probe_audio
 from app.formats import to_srt, to_vtt
-from app.security import RequestGate, load_keys
+from app import auth, db, keys, web
+from app.security import RequestGate
+
+mimetypes.add_type("font/woff2", ".woff2")
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("speakervps")
@@ -33,7 +38,6 @@ MAX_QUEUE_PER_CLIENT = int(os.getenv("MAX_QUEUE_PER_CLIENT", "10"))
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "25"))
 MAX_AUDIO_SECONDS = int(os.getenv("MAX_AUDIO_SECONDS", "900"))
 MAX_PROMPT_CHARS = 1000
-KEYS_FILE = Path(os.getenv("KEYS_FILE", "/run/secrets/api_keys"))
 
 RESPONSE_FORMATS = {"json", "text", "verbose_json", "srt", "vtt"}
 # multipart framing overhead on top of the file itself
@@ -42,11 +46,10 @@ MAX_BODY_BYTES = MAX_UPLOAD_MB * 1024 * 1024 + 64 * 1024
 
 class State:
     model = None
-    keys: dict[str, str] = {}
     languages: set[str] = set()
     semaphore: asyncio.Semaphore
     waiting = 0
-    per_client: dict[str, int] = defaultdict(int)
+    per_client: dict[int, int] = defaultdict(int)
 
 
 state = State()
@@ -78,8 +81,12 @@ def valid_language(code: str) -> bool:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    state.keys = load_keys(KEYS_FILE)
-    log.info("loaded %d API key(s) from %s", len(state.keys), KEYS_FILE)
+    db.init()
+    message = auth.bootstrap_admin()
+    if message:
+        log.warning(message)
+    keys.cache.reload()
+    log.info("loaded %d active API key(s)", len(keys.cache))
     state.languages = known_languages()
     state.semaphore = asyncio.Semaphore(MAX_CONCURRENT)
     if os.getenv("SKIP_MODEL_LOAD") != "1":
@@ -88,7 +95,19 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="speakervps", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(RequestGate, get_keys=lambda: state.keys, max_body_bytes=MAX_BODY_BYTES)
+app.add_middleware(RequestGate, key_cache=keys.cache, max_body_bytes=MAX_BODY_BYTES)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+app.include_router(web.router)
+
+
+@app.exception_handler(web.Redirect)
+async def web_redirect(_: Request, exc: web.Redirect):
+    return RedirectResponse(exc.url, status_code=303)
+
+
+@app.exception_handler(web.Forbidden)
+async def web_forbidden(_: Request, exc: web.Forbidden):
+    return PlainTextResponse("Forbidden", status_code=403)
 
 
 def error(status: int, message: str, code: str) -> HTTPException:
@@ -141,8 +160,15 @@ async def transcriptions(
     response_format: str = Form("json"),
     temperature: float = Form(0.0),
 ):
-    client = request.scope["speakervps.client"]
+    client: keys.KeyRef = request.scope["speakervps.client"]
+    try:
+        return await _transcribe_request(client, file, language, prompt, response_format, temperature)
+    except HTTPException as exc:
+        await run_in_threadpool(keys.record_usage, client.id, exc.status_code)
+        raise
 
+
+async def _transcribe_request(client, file, language, prompt, response_format, temperature):
     if response_format not in RESPONSE_FORMATS:
         raise error(400, f"response_format must be one of {sorted(RESPONSE_FORMATS)}", "invalid_request_error")
     if not 0.0 <= temperature <= 1.0:
@@ -165,35 +191,36 @@ async def transcriptions(
     try:
         duration = await run_in_threadpool(probe_audio, audio, MAX_AUDIO_SECONDS)
     except AudioRejected as exc:
-        log.info("client=%s rejected audio: %s", client, exc.reason)
+        log.info("client=%s rejected audio: %s", client.name, exc.reason)
         raise error(400, exc.public_message, "invalid_audio")
     audio.seek(0)
 
     if state.waiting >= MAX_QUEUE:
         raise error(503, "Server busy, try again later", "server_busy")
-    if state.per_client[client] >= MAX_QUEUE_PER_CLIENT:
+    if state.per_client[client.id] >= MAX_QUEUE_PER_CLIENT:
         raise error(429, "Too many concurrent requests for this API key", "rate_limit_exceeded")
 
     state.waiting += 1
-    state.per_client[client] += 1
+    state.per_client[client.id] += 1
     try:
         async with state.semaphore:
             started = time.monotonic()
             try:
                 segments, info = await run_in_threadpool(transcribe, audio, language, prompt, temperature)
             except Exception as exc:
-                log.warning("client=%s transcription failed: %s", client, type(exc).__name__)
+                log.warning("client=%s transcription failed: %s", client.name, type(exc).__name__)
                 raise error(400, "Could not decode or transcribe the audio file", "invalid_audio")
     finally:
         state.waiting -= 1
-        state.per_client[client] -= 1
+        state.per_client[client.id] -= 1
 
     elapsed = time.monotonic() - started
     text = " ".join(s["text"] for s in segments).strip()
     log.info(
         "client=%s bytes=%d audio=%.1fs took=%.1fs lang=%s format=%s",
-        client, size, duration, elapsed, info.language, response_format,
+        client.name, size, duration, elapsed, info.language, response_format,
     )
+    await run_in_threadpool(keys.record_usage, client.id, 200, duration, size, elapsed)
 
     if response_format == "text":
         return PlainTextResponse(text)

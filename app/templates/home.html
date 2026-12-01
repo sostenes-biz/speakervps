@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "_macros.html" import arrow, brand %}
+{% block robots %}index, follow{% endblock %}
+{% block title %}speakervps — transcrição de voz na sua própria infraestrutura{% endblock %}
+{% block body_class %}dark{% endblock %}
+{% block body %}
+<header class="dark" id="top">
+  <div class="wrap">
+    <nav class="nav" aria-label="Principal">
+      {{ brand() }}
+      <ul class="nav-links">
+        <li><a class="nav-link" href="#plataforma">Plataforma</a></li>
+        <li><a class="nav-link" href="#api">API</a></li>
+        <li><a class="nav-link" href="#seguranca">Segurança</a></li>
+        <li><a class="nav-link pill" href="/console">Console</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero dark">
+    <div class="wrap">
+      <h1 class="hero-title">Voz vira texto. Dentro da sua VPS.</h1>
+      <div class="hero-foot">
+        <p class="body-lg">Uma API de transcrição compatível com a OpenAI, rodando em infraestrutura própria. O áudio é processado no servidor e descartado em seguida.</p>
+        <div class="btn-row">
+          <a class="btn btn-ghost" href="#api">Ver a API</a>
+          <a class="btn btn-arrow" href="#api" aria-label="Ver a API">{{ arrow() }}</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section dark" id="plataforma">
+    <div class="wrap">
+      <div class="section-head">
+        <span><span class="counter">01 / 03</span></span>
+        <p class="h-sm"><em>Um motor de transcrição para todos os sistemas.</em> Cada aplicação usa a sua chave, e o servidor cuida da fila, dos limites e do modelo.</p>
+      </div>
+      <div class="steps">
+        <div class="step"><span class="counter">01</span><h3>Envie o áudio</h3><p>Nota de voz do WhatsApp, mp3, m4a, wav ou webm, com até 25 MB.</p></div>
+        <div class="step"><span class="counter">02</span><h3>Validação</h3><p>Chave, formato e duração são conferidos antes de qualquer processamento.</p></div>
+        <div class="step"><span class="counter">03</span><h3>Whisper local</h3><p>faster-whisper em CPU, com fila controlada para não disputar recursos.</p></div>
+        <div class="step"><span class="counter">04</span><h3>Texto de volta</h3><p>JSON, texto puro, SRT ou VTT, com idioma e duração detectados.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section dark" id="api">
+    <div class="wrap">
+      <div class="section-head">
+        <span><span class="counter">02 / 03</span></span>
+        <p class="h-sm"><em>Troque a URL, mantenha o código.</em> O mesmo formato de requisição e resposta do SDK oficial da OpenAI.</p>
+      </div>
+      <div class="api-grid">
+        <div class="code-card">
+          <div class="code-card-head"><span class="tag"><span class="dot"></span>curl</span><span class="label muted">POST</span></div>
+<pre><code>curl https://speakervps.sostenes.biz/v1/audio/transcriptions \
+  -H "Authorization: Bearer $SPEAKERVPS_API_KEY" \
+  -F file=@audio.ogg \
+  -F model=whisper-1 \
+  -F language=pt
+
+<span class="c"># {"text": "Olá, tudo bem? Te mando o orçamento amanhã."}</span></code></pre>
+        </div>
+        <ul class="spec">
+          <li><span>Endpoint</span><span>/v1/audio/transcriptions</span></li>
+          <li><span>Autenticação</span><span>Bearer, uma chave por sistema</span></li>
+          <li><span>Formatos de resposta</span><span>json · text · verbose_json · srt · vtt</span></li>
+          <li><span>Arquivo</span><span>até 25 MB · até 15 min</span></li>
+          <li><span>Idioma padrão</span><span>pt · detecção automática</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section light" id="seguranca">
+    <div class="wrap">
+      <div class="section-head">
+        <span><span class="counter">03 / 03</span></span>
+        <p class="h-sm"><em>Privado por construção.</em> Nada de serviços externos no caminho do áudio.</p>
+      </div>
+      <div class="cards">
+        <article class="card"><span class="tag"><span class="dot"></span>Chaves</span><h3>Uma chave por sistema</h3><p>Crie, acompanhe o consumo e revogue cada chave pelo console, sem afetar os outros sistemas.</p></article>
+        <article class="card alt"><span class="tag"><span class="dot"></span>Dados</span><h3>Áudio descartado</h3><p>O arquivo existe só durante a transcrição. Os registros guardam números de uso, nunca o conteúdo.</p></article>
+        <article class="card alt"><span class="tag"><span class="dot"></span>Limites</span><h3>Fila e limites</h3><p>Tamanho, duração e concorrência são controlados por chave, para que nenhum sistema derrube os outros.</p></article>
+        <article class="card"><span class="tag"><span class="dot"></span>Console</span><h3>Acesso com 2FA</h3><p>O console exige senha forte e autenticação em dois fatores, com bloqueio automático contra tentativas repetidas.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing dark">
+    <div class="wrap closing-inner">
+      <p class="display">Pronto para integrar.</p>
+      <div class="btn-row">
+        <a class="btn btn-light" href="/console">Abrir o console</a>
+        <a class="btn btn-arrow" href="/console" aria-label="Abrir o console">{{ arrow() }}</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div><p class="sub">speakervps</p></div>
+      <div><span class="label muted">Navegar</span><ul><li><a href="#plataforma">Plataforma</a></li><li><a href="#api">API</a></li><li><a href="#seguranca">Segurança</a></li></ul></div>
+      <div><span class="label muted">Acesso</span><ul><li><a href="/console">Console</a></li><li><a href="/health">Status</a></li></ul></div>
+    </div>
+    <div class="footer-base"><span class="label">© 2026 speakervps</span><a class="label" href="#top">Topo ↑</a></div>
+  </div>
+</footer>
+{% endblock %}

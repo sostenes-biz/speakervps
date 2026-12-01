@@ -7,11 +7,13 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      KEYS_FILE: /run/secrets/api_keys
+      APP_SECRET_FILE: /run/secrets/app_secret
+      DB_PATH: /data/speakervps.db
     secrets:
-      - api_keys
+      - app_secret
     volumes:
       - models:/models
+      - data:/data
     # Hardening: read-only root fs, no Linux capabilities, no privilege escalation
     read_only: true
     tmpfs:
@@ -31,18 +33,19 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.speakervps.rule=Host(`speakervps.sostenes.biz`) && ((Method(`POST`) && Path(`/v1/audio/transcriptions`)) || (Method(`GET`) && Path(`/health`)))
+      - traefik.http.routers.speakervps.rule=Host(`speakervps.sostenes.biz`) && ((Method(`POST`) && Path(`/v1/audio/transcriptions`)) || (Method(`GET`) && (Path(`/health`) || Path(`/`) || PathPrefix(`/static/`))) || ((Method(`GET`) || Method(`POST`)) && (Path(`/console`) || PathPrefix(`/console/`))))
       - traefik.http.routers.speakervps.entrypoints=websecure
       - traefik.http.routers.speakervps.tls.certresolver=letsencrypt
       - traefik.http.routers.speakervps.middlewares=secureHeaders-global@file,ratelimit-api@file
       - traefik.http.services.speakervps.loadbalancer.server.port=8000
 
 secrets:
-  api_keys:
-    file: ./secrets/api_keys
+  app_secret:
+    file: ./secrets/app_secret
 
 volumes:
   models:
+  data:
 
 networks:
   proxy:

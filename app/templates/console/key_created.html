@@ -1,0 +1,17 @@
+{% extends "console/_app.html" %}
+{% set section = "keys" %}
+{% block title %}Chave criada — speakervps{% endblock %}
+{% block content %}
+<section class="panel">
+  <span class="tag"><span class="dot"></span>Nova chave</span>
+  <h1 class="h-lg">{{ key_name }}</h1>
+  <p class="body-lg muted">Copie a chave agora. Por segurança, ela não será mostrada de novo. Se perder, revogue e crie outra.</p>
+  <div class="reveal">
+    <code id="new-key">{{ token }}</code>
+    <button class="btn btn-dark" type="button" data-copy="#new-key">Copiar</button>
+  </div>
+  <p class="hint">Use no header <code>Authorization: Bearer &lt;chave&gt;</code>, ou como <code>apiKey</code> no SDK da OpenAI com <code>baseURL: https://speakervps.sostenes.biz/v1</code>.</p>
+  <hr class="rule spaced">
+  <a class="btn btn-ghost" href="/console">Voltar para as chaves</a>
+</section>
+{% endblock %}

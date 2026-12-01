@@ -39,21 +39,19 @@ Parâmetros (multipart): `file` (obrigatório), `model`, `language`, `prompt`, `
 
 Erros seguem o formato da OpenAI: `{"error": {"message", "type", "code"}}`. Os códigos usados são `401` (chave), `400` (áudio inválido, longo demais ou parâmetro inválido), `413` (arquivo grande demais), `429` (limite da chave) e `503` (fila cheia).
 
-## Chaves de API
+## Console (chaves e consumo)
 
-```bash
-./scripts/new-key.sh swiftbot      # mostra a chave uma única vez
-./scripts/revoke-key.sh swiftbot
-docker compose restart speakervps  # aplica a mudança
-```
+`https://speakervps.sostenes.biz/console`: painel do administrador para criar, renomear e revogar chaves e acompanhar o consumo (minutos transcritos, requisições, erros e tempo médio, por chave e por período). A página inicial (`/`) apresenta o projeto.
 
-O arquivo `secrets/api_keys` guarda apenas o hash SHA-256 de cada chave e fica fora do git. Para rotacionar uma chave: crie `swiftbot-v2`, atualize o sistema, confirme que funciona e só então revogue `swiftbot`.
+- **Primeiro acesso:** entre com `ADMIN_BOOTSTRAP_USER` / `ADMIN_BOOTSTRAP_PASSWORD` do `.env`. O painel obriga a definir uma senha nova (e permite trocar o nome de usuário) e a ativar o 2FA (TOTP), e então mostra 10 códigos de recuperação de uso único. Depois disso, as credenciais iniciais deixam de valer e podem ser apagadas do `.env`.
+- **Chaves:** a chave completa aparece uma única vez, na criação. O servidor guarda só o hash SHA-256. Revogar é imediato e mantém o histórico de consumo.
+- **Perdeu o acesso** (senha e 2FA): no servidor, `docker compose exec speakervps python -m app.cli reset-admin` gera uma senha temporária e força uma nova configuração do 2FA.
 
 ## Deploy
 
 ```bash
-cp .env.example .env               # ajuste o modelo e os limites
-./scripts/new-key.sh <sistema>
+cp .env.example .env               # ajuste o modelo, os limites e o admin inicial
+./scripts/init-secrets.sh          # chave que cifra os segredos de 2FA no banco
 docker compose up -d --build
 ```
 
@@ -85,7 +83,9 @@ Modelos maiores erram menos, mas são mais lentos e usam mais RAM. Com o `small`
 |---|---|
 | Borda (Traefik) | Só `POST /v1/audio/transcriptions` e `GET /health` são roteados; TLS Let's Encrypt; HSTS/nosniff (`secureHeaders-global`); rate limit por IP (`ratelimit-api`) |
 | Antes de ler o corpo ([app/security.py](app/security.py)) | Chave verificada só pelos headers (um upload sem chave nunca é lido); `Content-Length` acima do limite → 413; corpo *chunked* é cortado ao passar do limite; outras rotas → 404 |
-| Chaves | Aleatórias de 192 bits, guardadas apenas como SHA-256, comparação em tempo constante; arquivo malformado impede a subida (fail closed) |
+| Chaves | Aleatórias de 192 bits, guardadas apenas como SHA-256, comparação em tempo constante; revogação imediata (cache em memória recarregado) |
+| Console | Senha com Argon2id; 2FA TOTP obrigatório (com proteção contra replay) e códigos de recuperação; troca de senha e de 2FA forçada no primeiro acesso; bloqueio por conta (backoff até 24 h) e por IP; sessão em cookie `__Host-` HttpOnly/Secure/SameSite=Strict, com expiração por inatividade (30 min) e absoluta (12 h); token CSRF e checagem de `Origin` em todo POST; alterações de conta pedem senha e TOTP; segredo TOTP cifrado (Fernet) com chave fora do banco; trilha de auditoria na tabela `audit` |
+| HTML | CSP sem `unsafe-inline` (`default-src 'none'`), `frame-ancestors 'none'`, `no-store` no console, fontes e scripts servidos localmente (nenhuma requisição a terceiros) |
 | Áudio ([app/audio.py](app/audio.py)) | Allowlist de formatos (ogg, mp3, wav, mp4/m4a, webm, flac, aac, amr); duração somada pelos pacotes **sem decodificar**, limitada a `MAX_AUDIO_SECONDS` (um Opus de 25 MB pode ter ~9 h) |
 | Entradas | `language` validado contra a lista do Whisper, `temperature` 0–1, `prompt` ≤ 1000 caracteres, `response_format` fechado |
 | Abuso | Fila global (503) e por chave (429); `--limit-concurrency 64` no uvicorn |

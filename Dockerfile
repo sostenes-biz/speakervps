@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir --upgrade pip \
  && pip uninstall -y setuptools wheel pip \
  && rm -rf /usr/local/lib/python3.12/ensurepip/_bundled \
  && useradd --system --uid 10001 --home /srv app \
- && mkdir -p /models && chown app /models
+ && mkdir -p /models /data && chown app /models /data
 
 COPY app ./app
 USER app

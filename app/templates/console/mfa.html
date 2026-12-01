@@ -1,0 +1,22 @@
+{% extends "console/_auth.html" %}
+{% block title %}Verificação — speakervps{% endblock %}
+{% block counter %}Etapa 2 de 2{% endblock %}
+{% block headline %}Confirme que é você.{% endblock %}
+{% block panel %}
+<p class="sub">Autenticação em dois fatores</p>
+<p class="muted">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+<form method="post" action="/console/login/2fa">
+  <label class="field"><span class="label">Código</span>
+    <input class="input code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" data-otp autofocus></label>
+  <button class="btn btn-light btn-block" type="submit">Entrar</button>
+</form>
+<hr class="rule spaced">
+<details>
+  <summary class="label muted">Perdeu o celular? Usar código de recuperação</summary>
+  <form method="post" action="/console/login/2fa">
+    <label class="field"><span class="label">Código de recuperação</span>
+      <input class="input" name="recovery" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
+    <button class="btn btn-ghost btn-block" type="submit">Usar código</button>
+  </form>
+</details>
+{% endblock %}

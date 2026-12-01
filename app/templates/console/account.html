@@ -1,0 +1,43 @@
+{% extends "console/_app.html" %}
+{% set section = "account" %}
+{% block title %}Conta — speakervps{% endblock %}
+{% block content %}
+{% set ok = request.query_params.get("ok") %}
+{% if ok == "password" %}{% set notice = "Senha alterada. As outras sessões foram encerradas." %}{% elif ok == "username" %}{% set notice = "Nome de usuário alterado." %}{% endif %}
+{% if notice and not error %}<div class="alert alert-ok" role="status"><span class="label">Ok</span><span>{{ notice }}</span></div>{% endif %}
+<div class="page-head"><div><span class="tag"><span class="dot"></span>{{ session.username }}</span><h1 class="h-lg">Conta</h1></div></div>
+<p class="muted page-note">Toda alteração pede a senha atual e um código do autenticador.</p>
+
+<div class="account-grid">
+  <section class="panel">
+    <p class="sub">Trocar senha</p>
+    <form method="post" action="/console/account/password">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <label class="field"><span class="label">Nova senha</span><input class="input" type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+      <label class="field"><span class="label">Confirme a nova senha</span><input class="input" type="password" name="password_confirm" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+      {% include "console/_reauth.html" %}
+      <button class="btn btn-dark" type="submit">Trocar senha</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <p class="sub">Trocar nome de usuário</p>
+    <form method="post" action="/console/account/username">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <label class="field"><span class="label">Novo nome de usuário</span><input class="input" name="username" value="{{ session.username }}" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9._\-]{3,32}" maxlength="32"></label>
+      {% include "console/_reauth.html" %}
+      <button class="btn btn-dark" type="submit">Salvar</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <p class="sub">Códigos de recuperação</p>
+    <p class="muted">Restam {{ recovery_left }} de 10. Gerar novos invalida todos os anteriores.</p>
+    <form method="post" action="/console/account/recovery">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      {% include "console/_reauth.html" %}
+      <button class="btn btn-ghost" type="submit">Gerar novos códigos</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

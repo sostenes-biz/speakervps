@@ -1,46 +1,19 @@
-import hashlib
-import os
-from types import SimpleNamespace
-
-os.environ["SKIP_MODEL_LOAD"] = "1"
-
 import pytest
-from fastapi.testclient import TestClient
 
-from app import main
-from app.audio import AudioRejected
-from app.security import load_keys
+from app import keys, main
 
-KEY = "spk_test"
 URL = "/v1/audio/transcriptions"
 
 
-class FakeModel:
-    def __init__(self):
-        self.calls = 0
-
-    def transcribe(self, audio, **kwargs):
-        self.calls += 1
-        segs = [
-            SimpleNamespace(start=0.0, end=1.5, text=" Olá mundo", avg_logprob=-0.1, no_speech_prob=0.01),
-            SimpleNamespace(start=1.5, end=3.0, text=" tudo bem?", avg_logprob=-0.2, no_speech_prob=0.02),
-        ]
-        return iter(segs), SimpleNamespace(language=kwargs.get("language") or "pt", duration=3.0)
-
-
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    keys = tmp_path / "keys"
-    keys.write_text(f"# comment\nswiftbot {hashlib.sha256(KEY.encode()).hexdigest()}\n")
-    monkeypatch.setattr(main, "KEYS_FILE", keys)
-    monkeypatch.setattr(main, "probe_audio", lambda audio, max_seconds: 3.0)
-    with TestClient(main.app) as c:
-        main.state.model = FakeModel()
-        main.state.languages = {"pt", "en"}
-        yield c
+def client(app_client):
+    token, _ = keys.create_key("swiftbot", "test", None)
+    app_client.api_key = token
+    return app_client
 
 
-def post(c, key=KEY, content=b"x" * 200, **data):
+def post(c, key="default", content=b"x" * 200, **data):
+    key = c.api_key if key == "default" else key
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     return c.post(URL, headers=headers, files={"file": ("a.ogg", content, "audio/ogg")}, data={"model": "voice-asr", **data})
 
@@ -64,22 +37,20 @@ def test_unauthenticated_body_is_never_read(client):
 
     r = client.post(URL, content=body(), headers={"Content-Type": "multipart/form-data; boundary=x"})
     assert r.status_code == 401
-    assert read == [] or len(read) <= 1  # gate answers from headers alone
+    assert len(read) <= 1
 
 
-def test_malformed_key_file_fails_closed(tmp_path):
-    bad = tmp_path / "keys"
-    bad.write_text("swiftbot not-a-hash\n")
-    with pytest.raises(ValueError):
-        load_keys(bad)
+def test_revoked_key_stops_working_immediately(client):
+    assert post(client).status_code == 200
+    key_id = keys.cache.lookup(client.api_key).id
+    keys.revoke_key(key_id, "test", None)
+    assert post(client).status_code == 401
 
 
 # --- request size ---------------------------------------------------------
 
-def test_content_length_over_limit_rejected_before_body(client, monkeypatch):
-    big = b"x" * (main.MAX_BODY_BYTES + 1)
-    r = post(client, content=big)
-    assert r.status_code == 413
+def test_content_length_over_limit_rejected_before_body(client):
+    assert post(client, content=b"x" * (main.MAX_BODY_BYTES + 1)).status_code == 413
 
 
 def test_chunked_body_over_limit_rejected(client):
@@ -88,18 +59,18 @@ def test_chunked_body_over_limit_rejected(client):
             yield b"x" * 65536
 
     r = client.post(
-        URL,
-        content=body(),
-        headers={"Authorization": f"Bearer {KEY}", "Content-Type": "multipart/form-data; boundary=x"},
+        URL, content=body(),
+        headers={"Authorization": f"Bearer {client.api_key}", "Content-Type": "multipart/form-data; boundary=x"},
     )
     assert r.status_code == 413
 
 
 # --- routing --------------------------------------------------------------
 
-@pytest.mark.parametrize("method,path", [("GET", "/docs"), ("GET", "/openapi.json"), ("GET", URL), ("POST", "/health")])
-def test_only_two_routes_exist(client, method, path):
-    assert client.request(method, path, headers={"Authorization": f"Bearer {KEY}"}).status_code == 404
+@pytest.mark.parametrize("method,path", [("GET", "/docs"), ("GET", "/openapi.json"), ("GET", URL), ("POST", "/health"),
+                                         ("PUT", "/console"), ("POST", "/"), ("DELETE", "/console/keys/1")])
+def test_unknown_routes_404(client, method, path):
+    assert client.request(method, path, headers={"Authorization": f"Bearer {client.api_key}"}).status_code == 404
 
 
 def test_health_reveals_nothing(client):
@@ -122,6 +93,8 @@ def test_empty_file(client):
 
 
 def test_rejected_audio_is_not_transcribed(client, monkeypatch):
+    from app.audio import AudioRejected
+
     def reject(audio, max_seconds):
         raise AudioRejected("too long", "Audio longer than 900 seconds")
 
@@ -133,7 +106,8 @@ def test_rejected_audio_is_not_transcribed(client, monkeypatch):
 
 
 def test_per_client_queue_limit(client, monkeypatch):
-    monkeypatch.setitem(main.state.per_client, "swiftbot", main.MAX_QUEUE_PER_CLIENT)
+    key_id = keys.cache.lookup(client.api_key).id
+    monkeypatch.setitem(main.state.per_client, key_id, main.MAX_QUEUE_PER_CLIENT)
     assert post(client).status_code == 429
 
 
@@ -142,7 +116,7 @@ def test_global_queue_limit(client, monkeypatch):
     assert post(client).status_code == 503
 
 
-# --- happy path -----------------------------------------------------------
+# --- happy path & usage ---------------------------------------------------
 
 def test_json(client):
     r = post(client)
@@ -161,3 +135,15 @@ def test_text_srt_vtt(client):
     assert post(client, response_format="text").text == "Olá mundo tudo bem?"
     assert "00:00:01,500 --> 00:00:03,000" in post(client, response_format="srt").text
     assert post(client, response_format="vtt").text.startswith("WEBVTT")
+
+
+def test_usage_is_recorded(client):
+    from app import stats
+
+    post(client)
+    post(client, response_format="xml")
+    s = stats.summary(30)
+    assert s["requests"] == 2
+    assert s["ok"] == 1
+    assert s["errors"] == 1
+    assert s["audio_seconds"] == 3.0
