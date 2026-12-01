@@ -1,0 +1,37 @@
+services:
+  speakervps:
+    build: .
+    image: speakervps:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      KEYS_FILE: /run/secrets/api_keys
+    secrets:
+      - api_keys
+    volumes:
+      - models:/models
+    deploy:
+      resources:
+        limits:
+          cpus: "3"
+          memory: 2G
+    networks:
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.speakervps.rule=Host(`speakervps.sostenes.biz`) && ((Method(`POST`) && Path(`/v1/audio/transcriptions`)) || (Method(`GET`) && Path(`/health`)))
+      - traefik.http.routers.speakervps.entrypoints=websecure
+      - traefik.http.routers.speakervps.tls.certresolver=letsencrypt
+      - traefik.http.services.speakervps.loadbalancer.server.port=8000
+
+secrets:
+  api_keys:
+    file: ./secrets/api_keys
+
+volumes:
+  models:
+
+networks:
+  proxy:
+    external: true
