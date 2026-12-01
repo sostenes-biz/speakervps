@@ -267,6 +267,14 @@ def test_security_headers_and_cookie_flags(app_client):
     for flag in ("HttpOnly", "Secure", "SameSite=strict", "Path=/"):
         assert flag.lower() in cookie.lower()
     assert c.get("/console/setup").headers["cache-control"] == "no-store"
+    # regression: "no-referrer" makes browsers send "Origin: null" on form POSTs
+    assert home.headers["referrer-policy"] == "same-origin"
+
+
+def test_null_origin_is_rejected(app_client):
+    r = app_client.post("/console/login", data={"username": ADMIN_USER, "password": ADMIN_PASSWORD},
+                        headers={"Origin": "null"})
+    assert r.status_code == 403
 
 
 def test_reset_admin_cli(app_client, capsys):
