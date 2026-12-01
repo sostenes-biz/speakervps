@@ -147,3 +147,29 @@ def test_usage_is_recorded(client):
     assert s["ok"] == 1
     assert s["errors"] == 1
     assert s["audio_seconds"] == 3.0
+
+
+def test_key_created_outside_this_process_is_accepted(client):
+    """Keys inserted by another process (CLI/script) must work without a restart."""
+    import time as _time
+    from app import db
+
+    token = "spk_" + "ab" * 24
+    with db.tx() as conn:
+        conn.execute(
+            "INSERT INTO api_keys (name, prefix, last4, key_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+            ("external", token[:8], token[-4:], keys.hash_key(token), _time.time()),
+        )
+    keys.cache._miss_reload_at = 0  # allow the miss-triggered reload right away
+    assert post(client, key=token).status_code == 200
+
+
+def test_revocation_outside_this_process_applies_after_ttl(client, monkeypatch):
+    import time as _time
+    from app import db
+
+    assert post(client).status_code == 200
+    with db.tx() as conn:
+        conn.execute("UPDATE api_keys SET revoked_at = ?", (_time.time(),))
+    monkeypatch.setattr(keys.KeyCache, "TTL", 0.0)
+    assert post(client).status_code == 401

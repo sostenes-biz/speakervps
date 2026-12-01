@@ -27,9 +27,17 @@ def hash_key(token: str) -> str:
 class KeyCache:
     """Active key hashes held in memory; reloaded whenever keys change."""
 
+    # Keys can change outside this process (CLI, scripts, another worker), so the
+    # cache is also refreshed periodically, and at most every MISS_RELOAD seconds
+    # when an unknown key shows up.
+    TTL = 15.0
+    MISS_RELOAD = 2.0
+
     def __init__(self):
         self._keys: dict[str, KeyRef] = {}
         self._lock = threading.Lock()
+        self._loaded_at = 0.0
+        self._miss_reload_at = 0.0
 
     def reload(self) -> None:
         with db.read() as conn:
@@ -37,15 +45,27 @@ class KeyCache:
         keys = {r["key_hash"]: KeyRef(r["id"], r["name"]) for r in rows}
         with self._lock:
             self._keys = keys
+            self._loaded_at = time.monotonic()
 
-    def lookup(self, token: str) -> KeyRef | None:
-        digest = hash_key(token)
+    def _find(self, digest: str) -> KeyRef | None:
         with self._lock:
             items = list(self._keys.items())
         found = None
         for known, ref in items:  # constant-time compare against every key
             if hmac.compare_digest(known, digest):
                 found = ref
+        return found
+
+    def lookup(self, token: str) -> KeyRef | None:
+        digest = hash_key(token)
+        now = time.monotonic()
+        if now - self._loaded_at > self.TTL:
+            self.reload()
+        found = self._find(digest)
+        if found is None and now - self._miss_reload_at > self.MISS_RELOAD:
+            self._miss_reload_at = now
+            self.reload()
+            found = self._find(digest)
         return found
 
     def __len__(self):
