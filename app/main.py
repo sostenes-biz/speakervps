@@ -3,56 +3,50 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import hmac
 import logging
 import os
-import tempfile
 import time
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
 
+from app.audio import AudioRejected, probe_audio
 from app.formats import to_srt, to_vtt
+from app.security import RequestGate, load_keys
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("speakervps")
 
 MODEL_NAME = os.getenv("WHISPER_MODEL", "small")
+MODEL_REVISION = os.getenv("WHISPER_MODEL_REVISION") or None
 COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
-CPU_THREADS = int(os.getenv("WHISPER_CPU_THREADS", "4"))
+CPU_THREADS = int(os.getenv("WHISPER_CPU_THREADS", "3"))
 BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE") or None
 MAX_CONCURRENT = int(os.getenv("MAX_CONCURRENT", "1"))
 MAX_QUEUE = int(os.getenv("MAX_QUEUE", "20"))
+MAX_QUEUE_PER_CLIENT = int(os.getenv("MAX_QUEUE_PER_CLIENT", "10"))
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "25"))
+MAX_AUDIO_SECONDS = int(os.getenv("MAX_AUDIO_SECONDS", "900"))
+MAX_PROMPT_CHARS = 1000
 KEYS_FILE = Path(os.getenv("KEYS_FILE", "/run/secrets/api_keys"))
 
 RESPONSE_FORMATS = {"json", "text", "verbose_json", "srt", "vtt"}
-
-
-def load_keys(path: Path) -> dict[str, str]:
-    """Read `<client-name> <sha256-hex-of-key>` lines. Returns hash -> client name."""
-    keys: dict[str, str] = {}
-    if not path.exists():
-        return keys
-    for raw in path.read_text().splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        name, digest = line.split()
-        keys[digest.lower()] = name
-    return keys
+# multipart framing overhead on top of the file itself
+MAX_BODY_BYTES = MAX_UPLOAD_MB * 1024 * 1024 + 64 * 1024
 
 
 class State:
     model = None
     keys: dict[str, str] = {}
+    languages: set[str] = set()
     semaphore: asyncio.Semaphore
     waiting = 0
+    per_client: dict[str, int] = defaultdict(int)
 
 
 state = State()
@@ -62,16 +56,31 @@ def load_model():
     from faster_whisper import WhisperModel
 
     started = time.monotonic()
-    model = WhisperModel(MODEL_NAME, device="cpu", compute_type=COMPUTE_TYPE, cpu_threads=CPU_THREADS)
+    model = WhisperModel(
+        MODEL_NAME, device="cpu", compute_type=COMPUTE_TYPE, cpu_threads=CPU_THREADS, revision=MODEL_REVISION
+    )
     log.info("model %s (%s) loaded in %.1fs", MODEL_NAME, COMPUTE_TYPE, time.monotonic() - started)
     return model
+
+
+def known_languages() -> set[str]:
+    try:
+        from faster_whisper.tokenizer import _LANGUAGE_CODES
+
+        return set(_LANGUAGE_CODES)
+    except ImportError:
+        return set()
+
+
+def valid_language(code: str) -> bool:
+    return code in state.languages  # empty set (faster-whisper missing) rejects every code
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     state.keys = load_keys(KEYS_FILE)
-    if not state.keys:
-        log.warning("no API keys loaded from %s; every request will be rejected", KEYS_FILE)
+    log.info("loaded %d API key(s) from %s", len(state.keys), KEYS_FILE)
+    state.languages = known_languages()
     state.semaphore = asyncio.Semaphore(MAX_CONCURRENT)
     if os.getenv("SKIP_MODEL_LOAD") != "1":
         state.model = await run_in_threadpool(load_model)
@@ -79,6 +88,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="speakervps", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(RequestGate, get_keys=lambda: state.keys, max_body_bytes=MAX_BODY_BYTES)
 
 
 def error(status: int, message: str, code: str) -> HTTPException:
@@ -87,32 +97,20 @@ def error(status: int, message: str, code: str) -> HTTPException:
 
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException):
-    detail = exc.detail if isinstance(exc.detail, dict) else {"error": {"message": str(exc.detail)}}
+    detail = exc.detail if isinstance(exc.detail, dict) else {"error": {"message": "Bad request"}}
     return JSONResponse(detail, status_code=exc.status_code)
-
-
-def authenticate(request: Request) -> str:
-    header = request.headers.get("authorization", "")
-    scheme, _, token = header.partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise error(401, "Missing bearer API key", "invalid_api_key")
-    digest = hashlib.sha256(token.strip().encode()).hexdigest()
-    for known, name in state.keys.items():
-        if hmac.compare_digest(known, digest):
-            return name
-    raise error(401, "Invalid API key", "invalid_api_key")
 
 
 @app.get("/health")
 async def health():
     if state.model is None and os.getenv("SKIP_MODEL_LOAD") != "1":
         return JSONResponse({"status": "loading"}, status_code=503)
-    return {"status": "ok", "model": MODEL_NAME, "queue": state.waiting}
+    return {"status": "ok"}
 
 
-def transcribe_file(path: str, language: str | None, prompt: str | None, temperature: float):
+def transcribe(audio, language: str | None, prompt: str | None, temperature: float):
     segments, info = state.model.transcribe(
-        path,
+        audio,
         language=language,
         initial_prompt=prompt,
         temperature=temperature or [0.0, 0.2, 0.4, 0.6, 0.8, 1.0],
@@ -135,51 +133,66 @@ def transcribe_file(path: str, language: str | None, prompt: str | None, tempera
 
 @app.post("/v1/audio/transcriptions")
 async def transcriptions(
-    client: str = Depends(authenticate),
+    request: Request,
     file: UploadFile = File(...),
-    model: str = Form("whisper-1"),
+    model: str = Form("whisper-1"),  # accepted for OpenAI compatibility; the server picks the model
     language: str | None = Form(None),
     prompt: str | None = Form(None),
     response_format: str = Form("json"),
     temperature: float = Form(0.0),
 ):
+    client = request.scope["speakervps.client"]
+
     if response_format not in RESPONSE_FORMATS:
         raise error(400, f"response_format must be one of {sorted(RESPONSE_FORMATS)}", "invalid_request_error")
+    if not 0.0 <= temperature <= 1.0:
+        raise error(400, "temperature must be between 0 and 1", "invalid_request_error")
+    if prompt and len(prompt) > MAX_PROMPT_CHARS:
+        raise error(400, f"prompt must be at most {MAX_PROMPT_CHARS} characters", "invalid_request_error")
+    language = (language or DEFAULT_LANGUAGE or "").strip().lower() or None
+    if language and not valid_language(language):
+        raise error(400, "Unsupported language code", "invalid_request_error")
+
+    audio = file.file
+    audio.seek(0, os.SEEK_END)
+    size = audio.tell()
+    audio.seek(0)
+    if size == 0:
+        raise error(400, "Empty file", "invalid_request_error")
+    if size > MAX_UPLOAD_MB * 1024 * 1024:
+        raise error(413, f"File larger than {MAX_UPLOAD_MB} MB", "file_too_large")
+
+    try:
+        duration = await run_in_threadpool(probe_audio, audio, MAX_AUDIO_SECONDS)
+    except AudioRejected as exc:
+        log.info("client=%s rejected audio: %s", client, exc.reason)
+        raise error(400, exc.public_message, "invalid_audio")
+    audio.seek(0)
+
     if state.waiting >= MAX_QUEUE:
         raise error(503, "Server busy, try again later", "server_busy")
+    if state.per_client[client] >= MAX_QUEUE_PER_CLIENT:
+        raise error(429, "Too many concurrent requests for this API key", "rate_limit_exceeded")
 
-    suffix = Path(file.filename or "audio").suffix or ".bin"
-    limit = MAX_UPLOAD_MB * 1024 * 1024
-    with tempfile.NamedTemporaryFile(suffix=suffix) as tmp:
-        size = 0
-        while chunk := await file.read(1024 * 1024):
-            size += len(chunk)
-            if size > limit:
-                raise error(413, f"File larger than {MAX_UPLOAD_MB} MB", "file_too_large")
-            tmp.write(chunk)
-        tmp.flush()
-        if size == 0:
-            raise error(400, "Empty file", "invalid_request_error")
-
-        state.waiting += 1
-        try:
-            async with state.semaphore:
-                started = time.monotonic()
-                try:
-                    segments, info = await run_in_threadpool(
-                        transcribe_file, tmp.name, language or DEFAULT_LANGUAGE, prompt, temperature
-                    )
-                except Exception as exc:  # undecodable audio, etc.
-                    log.warning("client=%s transcription failed: %s", client, exc)
-                    raise error(400, "Could not decode or transcribe the audio file", "invalid_audio")
-        finally:
-            state.waiting -= 1
+    state.waiting += 1
+    state.per_client[client] += 1
+    try:
+        async with state.semaphore:
+            started = time.monotonic()
+            try:
+                segments, info = await run_in_threadpool(transcribe, audio, language, prompt, temperature)
+            except Exception as exc:
+                log.warning("client=%s transcription failed: %s", client, type(exc).__name__)
+                raise error(400, "Could not decode or transcribe the audio file", "invalid_audio")
+    finally:
+        state.waiting -= 1
+        state.per_client[client] -= 1
 
     elapsed = time.monotonic() - started
     text = " ".join(s["text"] for s in segments).strip()
     log.info(
         "client=%s bytes=%d audio=%.1fs took=%.1fs lang=%s format=%s",
-        client, size, info.duration, elapsed, info.language, response_format,
+        client, size, duration, elapsed, info.language, response_format,
     )
 
     if response_format == "text":

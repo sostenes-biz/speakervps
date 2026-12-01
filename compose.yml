@@ -1,6 +1,8 @@
 services:
   speakervps:
-    build: .
+    build:
+      context: .
+      pull: true
     image: speakervps:local
     restart: unless-stopped
     env_file: .env
@@ -10,11 +12,20 @@ services:
       - api_keys
     volumes:
       - models:/models
+    # Hardening: read-only root fs, no Linux capabilities, no privilege escalation
+    read_only: true
+    tmpfs:
+      - /tmp:size=600m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
           cpus: "3"
           memory: 2G
+          pids: 256
     networks:
       - proxy
     labels:
@@ -23,6 +34,7 @@ services:
       - traefik.http.routers.speakervps.rule=Host(`speakervps.sostenes.biz`) && ((Method(`POST`) && Path(`/v1/audio/transcriptions`)) || (Method(`GET`) && Path(`/health`)))
       - traefik.http.routers.speakervps.entrypoints=websecure
       - traefik.http.routers.speakervps.tls.certresolver=letsencrypt
+      - traefik.http.routers.speakervps.middlewares=secureHeaders-global@file,ratelimit-api@file
       - traefik.http.services.speakervps.loadbalancer.server.port=8000
 
 secrets:
