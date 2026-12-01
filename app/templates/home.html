@@ -56,7 +56,7 @@
       <div class="api-grid">
         <div class="code-card">
           <div class="code-card-head"><span class="tag"><span class="dot"></span>curl</span><span class="label muted">POST</span></div>
-<pre><code>curl https://speakervps.sostenes.biz/v1/audio/transcriptions \
+<pre><code>curl {{ public_origin }}/v1/audio/transcriptions \
   -H "Authorization: Bearer $SPEAKERVPS_API_KEY" \
   -F file=@audio.ogg \
   -F model=whisper-1 \

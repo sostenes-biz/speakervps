@@ -19,10 +19,12 @@ RUN pip install --no-cache-dir --upgrade pip \
  && mkdir -p /models /data && chown app /models /data
 
 COPY app ./app
+# Proxies whose X-Forwarded-For is trusted (uvicorn reads FORWARDED_ALLOW_IPS); set by install.sh
+ENV FORWARDED_ALLOW_IPS=127.0.0.1
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status==200 else 1)"
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
-     "--no-server-header", "--proxy-headers", "--forwarded-allow-ips=172.18.0.0/16", \
+     "--no-server-header", "--proxy-headers", \
      "--limit-concurrency", "64", "--timeout-keep-alive", "5"]

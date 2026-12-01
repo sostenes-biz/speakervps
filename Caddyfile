@@ -1,0 +1,22 @@
+{
+	admin off
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 26MB
+	}
+	header {
+		-Server
+	}
+	@app {
+		path /v1/audio/transcriptions /health / /static/* /console /console/*
+	}
+	handle @app {
+		reverse_proxy speakervps:8000
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

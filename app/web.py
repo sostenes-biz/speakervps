@@ -18,9 +18,10 @@ log = logging.getLogger("speakervps")
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
-templates.env.globals.update(fmt_minutes=stats.fmt_minutes, fmt_int=stats.fmt_int, fmt_ts=stats.fmt_ts)
-
-PUBLIC_ORIGIN = os.getenv("PUBLIC_ORIGIN", "https://speakervps.sostenes.biz").rstrip("/")
+PUBLIC_ORIGIN = (os.getenv("PUBLIC_ORIGIN") or f"https://{os.getenv('DOMAIN', 'localhost')}").rstrip("/")
+templates.env.globals.update(
+    fmt_minutes=stats.fmt_minutes, fmt_int=stats.fmt_int, fmt_ts=stats.fmt_ts, public_origin=PUBLIC_ORIGIN
+)
 KEY_NAME_RE = re.compile(r"^[\w .:/@()-]{1,60}$", re.UNICODE)
 
 router = APIRouter()

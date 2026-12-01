@@ -10,7 +10,7 @@
     <code id="new-key">{{ token }}</code>
     <button class="btn btn-dark" type="button" data-copy="#new-key">Copiar</button>
   </div>
-  <p class="hint">Use no header <code>Authorization: Bearer &lt;chave&gt;</code>, ou como <code>apiKey</code> no SDK da OpenAI com <code>baseURL: https://speakervps.sostenes.biz/v1</code>.</p>
+  <p class="hint">Use no header <code>Authorization: Bearer &lt;chave&gt;</code>, ou como <code>apiKey</code> no SDK da OpenAI com <code>baseURL: {{ public_origin }}/v1</code>.</p>
   <hr class="rule spaced">
   <a class="btn btn-ghost" href="/console">Voltar para as chaves</a>
 </section>

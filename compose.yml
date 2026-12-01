@@ -1,9 +1,13 @@
+# Base service. The reverse proxy comes from an override chosen by install.sh
+# and listed in COMPOSE_FILE inside .env:
+#   compose.caddy.yml    standalone: bundled Caddy with automatic HTTPS
+#   compose.traefik.yml  joins an existing Traefik on the host
 services:
   speakervps:
     build:
       context: .
       pull: true
-    image: speakervps:local
+    image: ${COMPOSE_PROJECT_NAME:-speakervps}:local
     restart: unless-stopped
     env_file: .env
     environment:
@@ -25,19 +29,9 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "3"
-          memory: 2G
+          cpus: "${CPU_LIMIT:-3}"
+          memory: ${MEMORY_LIMIT:-2G}
           pids: 256
-    networks:
-      - proxy
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=proxy
-      - traefik.http.routers.speakervps.rule=Host(`speakervps.sostenes.biz`) && ((Method(`POST`) && Path(`/v1/audio/transcriptions`)) || (Method(`GET`) && (Path(`/health`) || Path(`/`) || PathPrefix(`/static/`))) || ((Method(`GET`) || Method(`POST`)) && (Path(`/console`) || PathPrefix(`/console/`))))
-      - traefik.http.routers.speakervps.entrypoints=websecure
-      - traefik.http.routers.speakervps.tls.certresolver=letsencrypt
-      - traefik.http.routers.speakervps.middlewares=secureHeaders-global@file,ratelimit-api@file
-      - traefik.http.services.speakervps.loadbalancer.server.port=8000
 
 secrets:
   app_secret:
@@ -46,7 +40,3 @@ secrets:
 volumes:
   models:
   data:
-
-networks:
-  proxy:
-    external: true

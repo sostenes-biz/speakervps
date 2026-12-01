@@ -1,0 +1,17 @@
+# Joins an existing Traefik (v2/v3) running on the host.
+services:
+  speakervps:
+    networks:
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-proxy}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}.rule=Host(`${DOMAIN}`) && ((Method(`POST`) && Path(`/v1/audio/transcriptions`)) || (Method(`GET`) && (Path(`/health`) || Path(`/`) || PathPrefix(`/static/`))) || ((Method(`GET`) || Method(`POST`)) && (Path(`/console`) || PathPrefix(`/console/`))))
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=8000
+
+networks:
+  proxy:
+    external: true
+    name: ${TRAEFIK_NETWORK:-proxy}

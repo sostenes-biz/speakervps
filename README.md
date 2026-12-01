@@ -2,8 +2,8 @@
 
 API de transcrição de áudio (speech-to-text) compatível com a OpenAI, rodando localmente na VPS com [faster-whisper](https://github.com/SYSTRAN/faster-whisper) em CPU.
 
-- Endpoint: `https://speakervps.sostenes.biz/v1/audio/transcriptions`
-- Health: `GET https://speakervps.sostenes.biz/health`
+- Endpoint: `https://SEU_DOMINIO/v1/audio/transcriptions`
+- Health: `GET https://SEU_DOMINIO/health`
 - Uma chave de API por sistema (SaaS), revogável individualmente.
 - Fila interna: as transcrições rodam uma por vez (`MAX_CONCURRENT`), e as demais esperam até o limite de `MAX_QUEUE` (no total) e `MAX_QUEUE_PER_CLIENT` (por chave).
 
@@ -17,7 +17,7 @@ Funciona com o SDK oficial da OpenAI. Basta trocar `baseURL` e a chave:
 import OpenAI from "openai";
 
 const stt = new OpenAI({
-  baseURL: "https://speakervps.sostenes.biz/v1",
+  baseURL: "https://SEU_DOMINIO/v1",
   apiKey: process.env.SPEAKERVPS_API_KEY,
 });
 
@@ -30,7 +30,7 @@ const r = await stt.audio.transcriptions.create({
 ```
 
 ```bash
-curl https://speakervps.sostenes.biz/v1/audio/transcriptions \
+curl https://SEU_DOMINIO/v1/audio/transcriptions \
   -H "Authorization: Bearer $SPEAKERVPS_API_KEY" \
   -F file=@audio.ogg -F model=whisper-1 -F response_format=text
 ```
@@ -41,23 +41,42 @@ Erros seguem o formato da OpenAI: `{"error": {"message", "type", "code"}}`. Os c
 
 ## Console (chaves e consumo)
 
-`https://speakervps.sostenes.biz/console`: painel do administrador para criar, renomear e revogar chaves e acompanhar o consumo (minutos transcritos, requisições, erros e tempo médio, por chave e por período). A página inicial (`/`) apresenta o projeto.
+`https://SEU_DOMINIO/console`: painel do administrador para criar, renomear e revogar chaves e acompanhar o consumo (minutos transcritos, requisições, erros e tempo médio, por chave e por período). A página inicial (`/`) apresenta o projeto.
 
 - **Primeiro acesso:** entre com `ADMIN_BOOTSTRAP_USER` / `ADMIN_BOOTSTRAP_PASSWORD` do `.env`. O painel obriga a definir uma senha nova (e permite trocar o nome de usuário) e a ativar o 2FA (TOTP), e então mostra 10 códigos de recuperação de uso único. Depois disso, as credenciais iniciais deixam de valer e podem ser apagadas do `.env`.
 - **Chaves:** a chave completa aparece uma única vez, na criação. O servidor guarda só o hash SHA-256. Revogar é imediato e mantém o histórico de consumo.
 - **Perdeu o acesso** (senha e 2FA): no servidor, `docker compose exec speakervps python -m app.cli reset-admin` gera uma senha temporária e força uma nova configuração do 2FA.
 
-## Deploy
+## Instalação
+
+Requisitos: um servidor Linux com Docker e Docker Compose v2, e um domínio com DNS (registro A/AAAA) apontando diretamente para ele.
 
 ```bash
-cp .env.example .env               # ajuste o modelo, os limites e o admin inicial
-./scripts/init-secrets.sh          # chave que cifra os segredos de 2FA no banco
-docker compose up -d --build
+git clone https://github.com/sostenes-biz/speakervps.git
+cd speakervps
+./install.sh
 ```
 
-Requisitos: a rede Docker externa `proxy` com o Traefik (resolver `letsencrypt`) e o DNS de `speakervps.sostenes.biz` apontando direto para a VPS, sem proxy do Cloudflare, porque o certificado usa o desafio TLS-ALPN.
+O instalador pergunta o **domínio**, o **diretório de instalação** e o **usuário administrador**. Depois disso, ele:
 
-Na primeira subida, o modelo é baixado do Hugging Face para o volume `models`.
+1. escolhe o proxy reverso:
+   - **Caddy** embutido, com HTTPS automático, numa VPS limpa (portas 80 e 443 livres);
+   - o **Traefik** que já roda no servidor, se houver, detectando a rede e o certresolver;
+2. gera o `.env`, a chave de criptografia (`secrets/app_secret`) e uma senha inicial aleatória;
+3. constrói e sobe o serviço (o primeiro start baixa o modelo, cerca de 500 MB);
+4. mostra a URL do console, o usuário e a senha do primeiro acesso.
+
+No primeiro login, o console obriga a trocar a senha e a ativar o 2FA. A senha inicial é removida do `.env` assim que o administrador é criado.
+
+Sem perguntas (automação):
+
+```bash
+./install.sh --domain stt.exemplo.com --dir /opt/speakervps --admin admin --proxy caddy --yes
+```
+
+Atualizar uma instalação: `git pull && docker compose up -d --build`. O `COMPOSE_FILE` no `.env` já aponta os arquivos certos.
+
+**Migrar de servidor:** copie o `.env`, o `secrets/app_secret` e o volume `<projeto>_data` (banco SQLite com usuário, chaves e consumo). O modelo é baixado de novo.
 
 ## Configuração (`.env`)
 
@@ -81,7 +100,7 @@ Modelos maiores erram menos, mas são mais lentos e usam mais RAM. Com o `small`
 
 | Camada | Controle |
 |---|---|
-| Borda (Traefik) | Só `POST /v1/audio/transcriptions` e `GET /health` são roteados; TLS Let's Encrypt; HSTS/nosniff (`secureHeaders-global`); rate limit por IP (`ratelimit-api`) |
+| Borda (Caddy ou Traefik) | Só as rotas da API, do console e da home são roteadas; TLS Let's Encrypt; corpo limitado no proxy (Caddy) |
 | Antes de ler o corpo ([app/security.py](app/security.py)) | Chave verificada só pelos headers (um upload sem chave nunca é lido); `Content-Length` acima do limite → 413; corpo *chunked* é cortado ao passar do limite; outras rotas → 404 |
 | Chaves | Aleatórias de 192 bits, guardadas apenas como SHA-256, comparação em tempo constante; revogação imediata (cache em memória recarregado) |
 | Console | Senha com Argon2id; 2FA TOTP obrigatório (com proteção contra replay) e códigos de recuperação; troca de senha e de 2FA forçada no primeiro acesso; bloqueio por conta (backoff até 24 h) e por IP; sessão em cookie `__Host-` HttpOnly/Secure/SameSite=Strict, com expiração por inatividade (30 min) e absoluta (12 h); token CSRF e checagem de `Origin` em todo POST; alterações de conta pedem senha e TOTP; segredo TOTP cifrado (Fernet) com chave fora do banco; trilha de auditoria na tabela `audit` |
