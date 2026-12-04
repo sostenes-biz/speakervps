@@ -4,13 +4,13 @@
 {% block content %}
 {% set ok = request.query_params.get("ok") %}
 {% if ok == "password" %}{% set notice = "Senha alterada. As outras sessões foram encerradas." %}{% elif ok == "username" %}{% set notice = "Nome de usuário alterado." %}{% endif %}
-{% if notice and not error %}<div class="alert alert-ok" role="status"><span class="label">Ok</span><span>{{ notice }}</span></div>{% endif %}
-<div class="page-head"><div><span class="tag"><span class="dot"></span>{{ session.username }}</span><h1 class="h-lg">Conta</h1></div></div>
-<p class="muted page-note">Toda alteração pede a senha atual e um código do autenticador.</p>
+{% if notice and not error %}<div class="alert alert-ok" role="status"><span class="alert-tag"><i class="dot"></i>Ok</span><span>{{ notice }}</span></div>{% endif %}
+<div class="page-head"><div><span class="tag"><span class="dot"></span>{{ session.username }}</span><h1 class="h-lg">Conta <span class="soft">e segurança.</span></h1></div><p class="page-note">Toda alteração pede a senha atual e um código do autenticador.</p></div>
 
 <div class="account-grid">
   <section class="panel">
-    <p class="sub">Trocar senha</p>
+    <span class="num mono">01</span>
+    <p class="panel-title">Trocar senha</p>
     <form method="post" action="/console/account/password">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <label class="field"><span class="label">Nova senha</span><input class="input" type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
@@ -21,7 +21,8 @@
   </section>
 
   <section class="panel">
-    <p class="sub">Trocar nome de usuário</p>
+    <span class="num mono">02</span>
+    <p class="panel-title">Trocar nome de usuário</p>
     <form method="post" action="/console/account/username">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <label class="field"><span class="label">Novo nome de usuário</span><input class="input" name="username" value="{{ session.username }}" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9._\-]{3,32}" maxlength="32"></label>
@@ -30,8 +31,9 @@
     </form>
   </section>
 
-  <section class="panel">
-    <p class="sub">Códigos de recuperação</p>
+  <section class="panel panel-ink">
+    <span class="num mono">03</span>
+    <p class="panel-title">Códigos de recuperação</p>
     <p class="muted">Restam {{ recovery_left }} de 10. Gerar novos invalida todos os anteriores.</p>
     <form method="post" action="/console/account/recovery">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">

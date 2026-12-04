@@ -3,12 +3,12 @@
 {% block counter %}{% if first_time %}Pronto{% else %}Segurança{% endif %}{% endblock %}
 {% block headline %}Guarde seus códigos.{% endblock %}
 {% block panel %}
-<p class="sub">Códigos de recuperação</p>
+<p class="panel-title">Códigos de recuperação</p>
 <p class="muted">Cada código funciona uma única vez, no lugar do autenticador. Eles não serão mostrados de novo: guarde em um gerenciador de senhas.</p>
 <div class="codes" id="recovery-codes">{% for code in codes %}<span>{{ code }}</span>{% endfor %}</div>
 <div class="btn-row">
   <button class="btn btn-ghost" type="button" data-copy="#recovery-codes-text">Copiar</button>
-  <a class="btn btn-light" href="/console">Já guardei, ir para o console</a>
+  <a class="btn btn-dark" href="/console">Já guardei, ir para o console</a>
 </div>
 <pre class="sr-only" id="recovery-codes-text">{% for code in codes %}{{ code }}
 {% endfor %}</pre>

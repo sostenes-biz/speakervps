@@ -1,23 +1,28 @@
 {% extends "base.html" %}
 {% from "_macros.html" import brand, alerts %}
-{% block body_class %}dark{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block body %}
 <div class="auth">
-  <div class="wrap">
-    <nav class="nav" aria-label="Principal">
+  <aside class="auth-art">
+    <canvas class="ribbons" data-ribbons="auth" aria-hidden="true"></canvas>
+    <div class="auth-art-inner">
       {{ brand() }}
+      <div class="auth-copy">
+        <span class="tag tag-dark"><i class="dot"></i>{% block counter %}Console{% endblock %}</span>
+        <h1 class="auth-title">{% block headline %}{% endblock %}</h1>
+      </div>
+      <p class="auth-foot mono">Argon2id · 2FA TOTP · sessão HttpOnly</p>
+    </div>
+  </aside>
+  <main class="auth-main">
+    <div class="auth-top">
+      <a class="menu-link" href="/">← Página inicial</a>
       {% if session %}
       <form method="post" action="/console/logout">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
-        <button class="nav-link" type="submit">Sair</button>
+        <button class="btn btn-ghost btn-sm" type="submit">Sair</button>
       </form>
       {% endif %}
-    </nav>
-  </div>
-  <main class="wrap auth-main">
-    <div>
-      <span class="counter">{% block counter %}Console{% endblock %}</span>
-      <h1 class="display">{% block headline %}{% endblock %}</h1>
     </div>
     <div class="auth-panel">
       {{ alerts(error) }}
@@ -26,3 +31,4 @@
   </main>
 </div>
 {% endblock %}
+{% block scripts %}<script src="/static/js/ribbons.js" defer></script>{{ super() }}{% endblock %}

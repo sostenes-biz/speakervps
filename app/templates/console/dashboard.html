@@ -5,33 +5,35 @@
 <div class="page-head">
   <div>
     <span class="tag"><span class="dot"></span>{% if selected %}Chave · {{ selected.name }}{% else %}Todas as chaves{% endif %}</span>
-    <h1 class="h-lg">Consumo</h1>
+    <h1 class="h-lg">Consumo <span class="soft">por chave.</span></h1>
   </div>
-  <div class="periods" role="group" aria-label="Período">
-    {% for value, label in periods.items() %}
-    <a class="nav-link pill {% if value == days %}active{% endif %}" href="/console?days={{ value }}{% if selected %}&key={{ selected.id }}{% endif %}">{{ label }}</a>
-    {% endfor %}
-    {% if selected %}<a class="nav-link" href="/console?days={{ days }}">Ver todas ×</a>{% endif %}
+  <div class="period-row">
+    {% if selected %}<a class="menu-link" href="/console?days={{ days }}">Ver todas ×</a>{% endif %}
+    <div class="seg" role="group" aria-label="Período">
+      {% for value, label in periods.items() %}
+      <a class="seg-link{% if value == days %} is-on{% endif %}" href="/console?days={{ value }}{% if selected %}&key={{ selected.id }}{% endif %}"{% if value == days %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
   </div>
 </div>
 
 <section class="stats" aria-label="Resumo do período">
-  <div class="stat"><span class="label muted">Minutos transcritos</span><p class="value">{{ fmt_minutes(summary.audio_seconds) }}<small>min</small></p></div>
-  <div class="stat"><span class="label muted">Requisições</span><p class="value">{{ fmt_int(summary.requests) }}</p></div>
-  <div class="stat"><span class="label muted">Com erro</span><p class="value">{{ fmt_int(summary.errors) }}</p></div>
-  <div class="stat"><span class="label muted">Tempo médio</span><p class="value">{% if summary.avg_processing %}{{ "%.1f"|format(summary.avg_processing)|replace(".", ",") }}<small>s</small>{% else %}—{% endif %}</p></div>
+  <div class="stat stat-ink"><span class="label">Minutos transcritos</span><p class="value">{{ fmt_minutes(summary.audio_seconds) }}<small>min</small></p></div>
+  <div class="stat"><span class="label">Requisições</span><p class="value">{{ fmt_int(summary.requests) }}</p></div>
+  <div class="stat"><span class="label">Com erro</span><p class="value">{{ fmt_int(summary.errors) }}</p></div>
+  <div class="stat"><span class="label">Tempo médio</span><p class="value">{% if summary.avg_processing %}{{ "%.1f"|format(summary.avg_processing)|replace(".", ",") }}<small>s</small>{% else %}—{% endif %}</p></div>
 </section>
 
 <section class="panel" aria-labelledby="chart-title">
   <div class="panel-head">
-    <div><span class="label muted">Últimos {{ periods[days] }}</span><p class="sub" id="chart-title">Minutos transcritos por dia</p></div>
+    <div><span class="label">Últimos {{ periods[days] }}</span><p class="panel-title" id="chart-title">Minutos transcritos por dia</p></div>
   </div>
   {{ chart }}
 </section>
 
 <section class="panel" aria-labelledby="keys-title">
   <div class="panel-head">
-    <div><span class="label muted">{{ active_count }} ativa{% if active_count != 1 %}s{% endif %}</span><p class="sub" id="keys-title">Chaves de API</p></div>
+    <div><span class="label">{{ active_count }} ativa{% if active_count != 1 %}s{% endif %}</span><p class="panel-title" id="keys-title">Chaves de API</p></div>
     <form class="create-row" method="post" action="/console/keys">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <label class="sr-only" for="new-key-name">Nome da nova chave</label>
@@ -56,7 +58,7 @@
             <a class="key-name" href="/console?key={{ k.id }}&days={{ days }}">{{ k.name }}</a>
             {% if not k.revoked_at %}
             <details>
-              <summary class="label muted">Renomear</summary>
+              <summary class="label">Renomear</summary>
               <form class="rename-form" method="post" action="/console/keys/{{ k.id }}/rename">
                 <input type="hidden" name="csrf" value="{{ session.csrf }}">
                 <input class="input" name="name" value="{{ k.name }}" required maxlength="60" aria-label="Novo nome">

@@ -3,7 +3,7 @@
 {% block counter %}Primeiro acesso · 1 de 2{% endblock %}
 {% block headline %}Defina suas credenciais.{% endblock %}
 {% block panel %}
-<p class="sub">Nova senha</p>
+<p class="panel-title">Nova senha</p>
 <p class="muted">A senha inicial só serve para este passo. Escolha a sua e, se quiser, troque o nome de usuário.</p>
 <form method="post" action="/console/setup">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
@@ -17,6 +17,6 @@
     <p class="hint">Mínimo de 12 caracteres. Uma frase longa funciona melhor que símbolos.</p></label>
   <label class="field"><span class="label">Confirme a nova senha</span>
     <input class="input" type="password" name="password_confirm" autocomplete="new-password" required minlength="12" maxlength="128"></label>
-  <button class="btn btn-light btn-block" type="submit">Salvar e continuar</button>
+  <button class="btn btn-dark btn-block" type="submit">Salvar e continuar</button>
 </form>
 {% endblock %}

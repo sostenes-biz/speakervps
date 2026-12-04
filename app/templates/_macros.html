@@ -3,10 +3,10 @@
 {%- endmacro %}
 
 {% macro brand(href="/") -%}
-<a class="brand" href="{{ href }}"><span class="brand-dot" aria-hidden="true"></span>speakervps</a>
+<a class="brand" href="{{ href }}"><svg class="brand-mark" viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9h3M6 5v8M10 2v14M14 6v6M18 3v12M22 7v4M26 9h1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>speakervps</span></a>
 {%- endmacro %}
 
 {% macro alerts(error=None, notice=None) -%}
-{% if error %}<div class="alert" role="alert"><span class="label">Erro</span><span>{{ error }}</span></div>{% endif %}
-{% if notice %}<div class="alert alert-ok" role="status"><span class="label">Ok</span><span>{{ notice }}</span></div>{% endif %}
+{% if error %}<div class="alert" role="alert"><span class="alert-tag">Erro</span><span>{{ error }}</span></div>{% endif %}
+{% if notice %}<div class="alert alert-ok" role="status"><span class="alert-tag"><i class="dot"></i>Ok</span><span>{{ notice }}</span></div>{% endif %}
 {%- endmacro %}
