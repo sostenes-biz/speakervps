@@ -31,4 +31,4 @@
   </main>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/ribbons.js" defer></script>{{ super() }}{% endblock %}
+{% block scripts %}<script src="{{ asset('js/ribbons.js') }}" defer></script>{{ super() }}{% endblock %}

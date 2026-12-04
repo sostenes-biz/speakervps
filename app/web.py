@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -22,6 +23,20 @@ PUBLIC_ORIGIN = (os.getenv("PUBLIC_ORIGIN") or f"https://{os.getenv('DOMAIN', 'l
 templates.env.globals.update(
     fmt_minutes=stats.fmt_minutes, fmt_int=stats.fmt_int, fmt_ts=stats.fmt_ts, public_origin=PUBLIC_ORIGIN
 )
+STATIC_DIR = BASE_DIR / "static"
+_asset_urls: dict[str, str] = {}
+
+
+def asset(path: str) -> str:
+    """Static URL with a content hash, so browsers never keep an old copy after a deploy."""
+    url = _asset_urls.get(path)
+    if url is None:
+        digest = hashlib.sha256((STATIC_DIR / path).read_bytes()).hexdigest()[:10]
+        url = _asset_urls[path] = f"/static/{path}?v={digest}"
+    return url
+
+
+templates.env.globals["asset"] = asset
 KEY_NAME_RE = re.compile(r"^[\w .:/@()-]{1,60}$", re.UNICODE)
 
 router = APIRouter()

@@ -2,9 +2,9 @@
 {% from "_macros.html" import arrow %}
 {% block robots %}index, follow{% endblock %}
 {% block title %}speakervps — transcrição de áudio com Whisper na sua própria VPS{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/css/home.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ asset('css/home.css') }}">{% endblock %}
 {% block body_class %}home{% endblock %}
-{% block scripts %}<script src="/static/js/ribbons.js" defer></script><script src="/static/js/home.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/ribbons.js') }}" defer></script><script src="{{ asset('js/home.js') }}" defer></script>{% endblock %}
 {% set repo = "https://github.com/sostenes-biz/speakervps" %}
 {% block body %}
 <header class="topbar" data-topbar>

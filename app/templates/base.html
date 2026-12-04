@@ -6,11 +6,11 @@
   <meta name="robots" content="{% block robots %}noindex, nofollow{% endblock %}">
   <title>{% block title %}speakervps{% endblock %}</title>
   <link rel="preload" href="/static/fonts/Aspekta-400.woff2" as="font" type="font/woff2" crossorigin>
-  {% block styles %}<link rel="stylesheet" href="/static/css/app.css">{% endblock %}
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  {% block styles %}<link rel="stylesheet" href="{{ asset('css/app.css') }}">{% endblock %}
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 </head>
 <body class="{% block body_class %}light{% endblock %}">
 {% block body %}{% endblock %}
-{% block scripts %}<script src="/static/js/app.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/app.js') }}" defer></script>{% endblock %}
 </body>
 </html>
