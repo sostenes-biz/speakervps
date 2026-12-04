@@ -6,11 +6,11 @@
   <meta name="robots" content="{% block robots %}noindex, nofollow{% endblock %}">
   <title>{% block title %}speakervps{% endblock %}</title>
   <link rel="preload" href="/static/fonts/Aspekta-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/css/app.css">
+  {% block styles %}<link rel="stylesheet" href="/static/css/app.css">{% endblock %}
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 </head>
 <body class="{% block body_class %}light{% endblock %}">
 {% block body %}{% endblock %}
-<script src="/static/js/app.js" defer></script>
+{% block scripts %}<script src="/static/js/app.js" defer></script>{% endblock %}
 </body>
 </html>
